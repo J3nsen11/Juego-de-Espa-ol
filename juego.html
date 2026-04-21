@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>PROYECTO BTP-CM: Cervantes Adventure 2026</title>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=MedievalSharp&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --gold: #ffd700;
+            --leather: #3d1f08;
+            --paper: #f4ecd8;
+        }
+
+        /* BOTÓN DE PAUSA / HOME */
+        #pause-btn {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            width: 40px;
+            height: 40px;
+            background: var(--leather);
+            border: 2px solid var(--gold);
+            color: var(--gold);
+            border-radius: 8px;
+            cursor: pointer;
+            z-index: 100;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Press Start 2P', cursive;
+            font-size: 12px;
+            transition: 0.2s;
+        }
+
+        /* ETIQUETA DE VERSIÓN */
+        .version-tag {
+            position: absolute;
+            bottom: 5px;
+            right: 10px;
+            font-size: 7px;
+            color: rgba(61, 31, 8, 0.4);
+            font-family: 'Press Start 2P';
+            pointer-events: none;
+            z-index: 5;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+
+        body {
+            background: radial-gradient(circle, #2c1a0a 0%, #0a0a0a 100%);
+            height: 100vh;
+            display: flex; justify-content: center; align-items: center;
+            overflow: hidden; font-family: 'Press Start 2P', cursive;
+        }
+
+        #game-outer-frame {
+            padding: 15px;
+            background: linear-gradient(145deg, #4d260a, #261305);
+            border-radius: 10px;
+            box-shadow: 0 50px 100px -20px rgba(0,0,0,0.9);
+            border: 2px solid var(--gold);
+        }
+
+        #game-container {
+            position: relative;
+            width: 400px; height: 600px;
+            background: var(--paper);
+            overflow: hidden;
+            border: 4px solid var(--leather);
+        }
+
+        canvas { display: block; image-rendering: pixelated; }
+
+        .overlay {
+            position: absolute; top: 0; left: 0;
+            width: 100%; height: 100%;
+            display: flex; flex-direction: column;
+            justify-content: center; align-items: center;
+            background: rgba(0, 0, 0, 0.85);
+            z-index: 10; text-align: center;
+            backdrop-filter: blur(8px);
+            transition: opacity 0.4s;
+        }
+
+        .hidden { display: none !important; opacity: 0; }
+
+        .pixel-text-big {
+            font-size: 28px; color: var(--gold);
+            margin-bottom: 20px; text-shadow: 4px 4px 0px #000;
+            font-family: 'MedievalSharp', serif;
+        }
+
+        .score-panel {
+            position: absolute; top: 20px; width: 100%;
+            display: flex; flex-direction: column; align-items: center;
+            color: #4a2508; z-index: 5; pointer-events: none;
+        }
+
+        #ui-score { font-size: 40px; text-shadow: 2px 2px #fff; }
+        
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+        .blink { animation: blink 1s infinite; font-size: 10px; color: var(--gold); }
+
+        .btn-retro {
+            margin-top: 20px;
+            padding: 10px 20px;
+            background: var(--gold);
+            color: var(--leather);
+            border: none;
+            font-family: 'Press Start 2P';
+            font-size: 10px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-outer-frame">
+    <div id="game-container">
+        <div id="pause-btn" onclick="togglePause()">||</div>
+        <div class="version-tag">2.5V2026</div>
+
+        <div class="score-panel">
+            <div id="ui-score">0</div>
+            <div style="font-size: 9px; color: #4a2508; font-weight: bold;">RECORD HISTÓRICO: <span id="record-val">0</span></div>
+        </div>
+
+        <div id="start-menu" class="overlay">
+            <h1 class="pixel-text-big">DON QUIJOTE:<br>EL RELATO VOLADOR</h1>
+            <p class="blink">PULSA PARA ESCRIBIR LA HISTORIA</p>
+        </div>
+
+        <div id="death-menu" class="overlay hidden">
+            <h1 class="pixel-text-big" style="color: #ff4444;">¡PÁGINA CERRADA!</h1>
+            <p id="final-score" style="color: white; margin-bottom: 20px; font-size: 12px;"></p>
+            <p class="blink">HAZ CLIC PARA REINTENTAR</p>
+            <button class="btn-retro" onclick="window.location.href='index.html'">MENU INICIO</button>
+        </div>
+
+        <canvas id="gameCanvas"></canvas>
+    </div>
+</div>
+
+<script>
+/** * PROYECTO TÉCNICO: DÍA DEL IDIOMA
+ * ESTUDIANTE: JENSEN ALBERTO PÉREZ
+ * VERSION: 2.5V2026
+ */
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+canvas.width = 400; canvas.height = 600;
+
+const PHYSICS = {
+    gravity: 1300,
+    jump: -400,
+    terminalVelocity: 800,
+    pipeSpeed: 220,
+    initialSpeed: 220
+};
+
+const OBSTACLE_TYPES = { PENCIL: 0, QUILL: 1, SWORD: 2, CANDLE: 3 };
+
+let game = {
+    active: false,
+    over: false,
+    score: 0,
+    highScore: localStorage.getItem('btp_high_score') || 0,
+    particles: [],
+    smoke: []
+};
+
+let bird = { x: 70, y: 300, w: 70, h: 70, vy: 0, angle: 0 };
+let columns = [];
+let frameCount = 0;
+
+document.getElementById('record-val').innerText = game.highScore;
+
+// FUNCIÓN DE PAUSA/HOME
+function togglePause() {
+    window.location.href = "index.html";
+}
+
+function resetGame() {
+    bird.y = 300; bird.vy = 0; bird.angle = 0;
+    columns = []; game.score = 0; frameCount = 0;
+    game.particles = []; game.smoke = [];
+    game.over = false;
+    PHYSICS.pipeSpeed = PHYSICS.initialSpeed;
+    document.getElementById('ui-score').innerText = "0";
+}
+
+function spawnSmoke(x, y) {
+    for(let i=0; i<3; i++) {
+        game.smoke.push({ x, y, size: Math.random()*8+4, opacity: 0.6, vy: -Math.random()*2 });
+    }
+}
+
+function spawnParticles(x, y) {
+    const letras = "QUIJOTE ABC";
+    for(let i=0; i<5; i++) {
+        game.particles.push({
+            x: x + 20, y: y + 20,
+            vx: (Math.random()-0.5)*10,
+            vy: (Math.random()-1.5)*5,
+            char: letras[Math.floor(Math.random()*letras.length)],
+            life: 1.0
+        });
+    }
+}
+
+function drawPaperBackground() {
+    ctx.fillStyle = "#f4ecd8";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "rgba(100, 50, 0, 0.04)";
+    for(let i=0; i<600; i++) {
+        ctx.fillRect(Math.random()*canvas.width, Math.random()*canvas.height, 2, 2);
+    }
+    ctx.fillStyle = "rgba(139, 69, 19, 0.05)";
+    ctx.beginPath(); ctx.arc(80, 120, 50, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(320, 480, 70, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = "rgba(0,0,0,0.02)";
+    ctx.lineWidth = 1;
+    for(let i=0; i<canvas.height; i+=30) {
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(canvas.width, i); ctx.stroke();
+    }
+}
+
+function drawCervantesDetailed(ctx) {
+    ctx.save();
+    ctx.translate(bird.x + bird.w/2, bird.y + bird.h/2);
+    ctx.rotate(bird.angle);
+    let coverGrd = ctx.createLinearGradient(-10, 8, 10, 8);
+    coverGrd.addColorStop(0, "#5d2e0c"); coverGrd.addColorStop(0.5, "#4a2508"); coverGrd.addColorStop(1, "#2c1a0a");
+    ctx.fillStyle = coverGrd; ctx.fillRect(-8, 8, 16, 20); 
+    ctx.fillStyle = "#fff8dc"; ctx.fillRect(-32, 8, 32, 16); ctx.fillRect(0, 8, 32, 16); 
+    ctx.fillStyle = "rgba(0,0,0,0.15)"; ctx.fillRect(-2, 8, 4, 16); 
+    ctx.fillStyle = "#e8dfbd"; ctx.fillRect(-32, 20, 32, 4); ctx.fillRect(0, 20, 32, 4);
+    let suitGrd = ctx.createLinearGradient(-15, -12, 15, -12);
+    suitGrd.addColorStop(0, "#2c2c2c"); suitGrd.addColorStop(0.5, "#1a1a1a"); suitGrd.addColorStop(1, "#0a0a0a");
+    ctx.fillStyle = suitGrd; ctx.fillRect(-15, -12, 30, 24);
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(-18, -16, 36, 10);
+    ctx.fillStyle = "#cccccc"; for(let i=-18; i<=14; i+=6) { ctx.fillRect(i, -12, 3, 6); }
+    ctx.fillStyle = "rgba(0,0,0,0.2)"; ctx.fillRect(-15, -6, 30, 2);
+    ctx.fillStyle = "#ffdbac"; ctx.fillRect(-12, -38, 24, 24);
+    ctx.fillStyle = "#e5b582"; ctx.fillRect(4, -38, 8, 24);
+    ctx.fillStyle = "#4b2e1e"; ctx.fillRect(-13, -40, 26, 6); 
+    ctx.fillStyle = "#ffdbac"; ctx.fillRect(-6, -40, 12, 5);  
+    ctx.fillStyle = "#2b160a"; ctx.fillRect(-7, -32, 5, 2); ctx.fillRect(2, -32, 5, 2); 
+    ctx.fillStyle = "#000"; ctx.fillRect(-6, -29, 3, 3); ctx.fillRect(3, -29, 3, 3); 
+    ctx.fillStyle = "#d4a775"; ctx.fillRect(-2, -26, 4, 5);
+    ctx.fillStyle = "#e5b582"; ctx.fillRect(0, -26, 2, 5);
+    let beardGrd = ctx.createLinearGradient(-9, -21, 9, -21);
+    beardGrd.addColorStop(0, "#4a2508"); beardGrd.addColorStop(0.5, "#3a2316"); beardGrd.addColorStop(1, "#2c1a0a");
+    ctx.fillStyle = beardGrd; ctx.fillRect(-9, -21, 18, 3); ctx.fillRect(-4, -18, 8, 12); 
+    ctx.fillRect(-14, -34, 4, 14); ctx.fillRect(10, -34, 4, 14);
+    ctx.restore();
+}
+
+function drawPencil(x, y, height, isUpper) {
+    ctx.save();
+    ctx.translate(x + 40, y);
+    let bodyGrd = ctx.createRadialGradient(0, height/2, 5, 0, height/2, 25);
+    bodyGrd.addColorStop(0, "#FFD700"); bodyGrd.addColorStop(1, "#b8860b");
+    if (isUpper) {
+        ctx.fillStyle = "#FF91A4"; ctx.fillRect(-20, 0, 40, 25); 
+        ctx.fillStyle = "#e57f92"; ctx.fillRect(8, 0, 12, 25); 
+        ctx.fillStyle = "#A0A0A0"; ctx.fillRect(-20, 25, 40, 10);
+        ctx.fillStyle = "#d0d0d0"; ctx.fillRect(-20, 28, 40, 4);
+        ctx.fillStyle = bodyGrd; ctx.fillRect(-20, 35, 40, height - 85); 
+        ctx.beginPath(); ctx.fillStyle = "#E5C298";
+        ctx.moveTo(-20, height - 50); ctx.lineTo(20, height - 50); ctx.lineTo(0, height); ctx.fill();
+        ctx.strokeStyle = "rgba(100,50,0,0.2)"; ctx.beginPath(); ctx.moveTo(-10, height-50); ctx.lineTo(0, height-15); ctx.stroke();
+        ctx.fillStyle = "#333"; ctx.beginPath(); ctx.moveTo(-6, height-15); ctx.lineTo(6, height-15); ctx.lineTo(0, height); ctx.fill();
+    } else {
+        ctx.fillStyle = "#FF91A4"; ctx.fillRect(-20, height-25, 40, 25);
+        ctx.fillStyle = "#e57f92"; ctx.fillRect(8, height-25, 12, 25); 
+        ctx.fillStyle = "#A0A0A0"; ctx.fillRect(-20, height-35, 40, 10);
+        ctx.fillStyle = "#d0d0d0"; ctx.fillRect(-20, height-32, 40, 4);
+        ctx.fillStyle = bodyGrd; ctx.fillRect(-20, 50, 40, height - 85); 
+        ctx.beginPath(); ctx.fillStyle = "#E5C298";
+        ctx.moveTo(-20, 50); ctx.lineTo(20, 50); ctx.lineTo(0, 0); ctx.fill();
+        ctx.strokeStyle = "rgba(100,50,0,0.2)"; ctx.beginPath(); ctx.moveTo(-10, 50); ctx.lineTo(0, 15); ctx.stroke();
+        ctx.fillStyle = "#333"; ctx.beginPath(); ctx.moveTo(-6, 15); ctx.lineTo(6, 15); ctx.lineTo(0, 0); ctx.fill();
+    }
+    ctx.restore();
+}
+
+function drawQuill(x, y, height, isUpper) {
+    ctx.save();
+    ctx.translate(x + 40, y);
+    if (isUpper) {
+        let stemGrd = ctx.createRadialGradient(0, height - 30, 0, 0, height - 30, 8);
+        stemGrd.addColorStop(0, "#ccc"); stemGrd.addColorStop(1, "#999");
+        ctx.fillStyle = stemGrd; ctx.fillRect(-3, height - 60, 6, 60);
+        ctx.fillStyle = "#eee"; ctx.beginPath(); ctx.moveTo(0, height - 60);
+        ctx.bezierCurveTo(-30, height/2, -15, 0, 0, 0); ctx.bezierCurveTo(15, 0, 30, height/2, 0, height - 60); ctx.fill();
+        ctx.strokeStyle = "rgba(100,100,100,0.08)"; ctx.lineWidth = 1;
+        for (let i = 15; i < height - 70; i += 10) {
+            ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(-20, i + 20); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(20, i + 20); ctx.stroke();
+        }
+        ctx.fillStyle = "#bbb"; ctx.fillRect(-1, 0, 2, height - 60);
+    } else {
+        let stemGrd = ctx.createRadialGradient(0, 30, 0, 0, 30, 8);
+        stemGrd.addColorStop(0, "#ccc"); stemGrd.addColorStop(1, "#999");
+        ctx.fillStyle = stemGrd; ctx.fillRect(-3, 0, 6, 60);
+        ctx.fillStyle = "#eee"; ctx.beginPath(); ctx.moveTo(0, 60);
+        ctx.bezierCurveTo(-30, 60 + height/2, -15, height, 0, height); ctx.bezierCurveTo(15, height, 30, 60 + height/2, 0, 60); ctx.fill();
+        ctx.strokeStyle = "rgba(100,100,100,0.08)";
+        for (let i = 80; i < height - 20; i += 10) {
+            ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(-20, i - 20); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(20, i - 20); ctx.stroke();
+        }
+        ctx.fillStyle = "#bbb"; ctx.fillRect(-1, 60, 2, height - 60);
+    }
+    ctx.restore();
+}
+
+function drawSword(x, y, height, isUpper) {
+    ctx.save();
+    ctx.translate(x + 40, y);
+    let bladeGrd = ctx.createLinearGradient(-12, 0, 12, 0);
+    bladeGrd.addColorStop(0, "#909090"); bladeGrd.addColorStop(0.5, "#ffffff"); bladeGrd.addColorStop(1, "#909090");
+    if (isUpper) {
+        ctx.fillStyle = bladeGrd; ctx.fillRect(-11, 0, 22, height - 40);
+        ctx.beginPath(); ctx.fillStyle = "#808080";
+        ctx.moveTo(-11, height - 40); ctx.lineTo(11, height - 40); ctx.lineTo(0, height - 25); ctx.fill();
+        ctx.fillStyle = "#8b4513"; ctx.fillRect(-7, height - 30, 14, 25); 
+        ctx.fillStyle = "#6d350c"; ctx.fillRect(3, height - 30, 4, 25);
+        ctx.strokeStyle = "#FFD700"; ctx.lineWidth = 4; ctx.fillStyle = "rgba(255,215,0,0.25)";
+        ctx.beginPath(); ctx.moveTo(-28, height - 30); ctx.bezierCurveTo(-35, height - 55, -12, height - 45, 0, height - 30);
+        ctx.bezierCurveTo(12, height - 15, 35, height - 5, 28, height - 30); ctx.stroke(); ctx.fill();
+        ctx.fillStyle = "#FFD700"; ctx.fillRect(-30, height - 33, 60, 6);
+        let pomoGrd = ctx.createRadialGradient(0, height - 8, 0, 0, height - 8, 12);
+        pomoGrd.addColorStop(0, "#fff"); pomoGrd.addColorStop(0.7, "#FFD700"); pomoGrd.addColorStop(1, "#b8860b");
+        ctx.fillStyle = pomoGrd; ctx.beginPath(); ctx.arc(0, height - 8, 12, 0, Math.PI*2); ctx.fill();
+    } else {
+        let pomoGrd = ctx.createRadialGradient(0, 8, 0, 0, 8, 12);
+        pomoGrd.addColorStop(0, "#fff"); pomoGrd.addColorStop(0.7, "#FFD700"); pomoGrd.addColorStop(1, "#b8860b");
+        ctx.fillStyle = pomoGrd; ctx.beginPath(); ctx.arc(0, 8, 12, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = "#8b4513"; ctx.fillRect(-7, 20, 14, 25);
+        ctx.fillStyle = "#6d350c"; ctx.fillRect(3, 20, 4, 25);
+        ctx.strokeStyle = "#FFD700"; ctx.lineWidth = 4; ctx.fillStyle = "rgba(255,215,0,0.25)";
+        ctx.beginPath(); ctx.moveTo(-28, 45); ctx.bezierCurveTo(-35, 20, -12, 30, 0, 45);
+        ctx.bezierCurveTo(12, 60, 35, 70, 28, 45); ctx.stroke(); ctx.fill();
+        ctx.fillStyle = "#FFD700"; ctx.fillRect(-30, 42, 60, 6);
+        ctx.fillStyle = bladeGrd; ctx.fillRect(-11, 48, 22, height - 63);
+        ctx.beginPath(); ctx.fillStyle = "#808080";
+        ctx.moveTo(-11, height - 15); ctx.lineTo(11, height - 15); ctx.lineTo(0, height); ctx.fill();
+    }
+    ctx.restore();
+}
+
+function drawCandle(x, y, height, isUpper, colObj) {
+    ctx.save();
+    ctx.translate(x + 40, y);
+    const bodyH = height - 40;
+    const candleY = isUpper ? 0 : 40;
+    let waxGrd = ctx.createLinearGradient(-15, 0, 15, 0);
+    waxGrd.addColorStop(0, "#ffffff"); waxGrd.addColorStop(0.5, "#fff8dc"); waxGrd.addColorStop(1, "#e0e0e0");
+    ctx.fillStyle = waxGrd; ctx.fillRect(-15, candleY, 30, bodyH);
+    ctx.fillStyle = "rgba(0,0,0,0.1)"; ctx.beginPath(); ctx.arc(0, candleY + bodyH, 15, 0, Math.PI); ctx.fill();
+    if (colObj.isLit) {
+        const flicker = Math.sin(Date.now()*0.02)*4;
+        const flameY = isUpper ? height - 30 : 10;
+        ctx.fillStyle = "#ff4500"; ctx.beginPath(); ctx.ellipse(0, flameY + flicker, 12, 18, 0, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = "#ffd700"; ctx.beginPath(); ctx.ellipse(0, flameY + flicker, 6, 10, 0, 0, Math.PI*2); ctx.fill();
+    }
+    ctx.restore();
+}
+
+function drawObstacleVaried(x, y, height, isUpper, col) {
+    switch (col.type) {
+        case OBSTACLE_TYPES.QUILL: drawQuill(x, y, height, isUpper); break;
+        case OBSTACLE_TYPES.SWORD: drawSword(x, y, height, isUpper); break;
+        case OBSTACLE_TYPES.CANDLE: drawCandle(x, y, height, isUpper, col); break;
+        default: drawPencil(x, y, height, isUpper); break;
+    }
+}
+
+function update(dt) {
+    if (!game.active || game.over) return;
+    PHYSICS.pipeSpeed += 0.005;
+    bird.vy += PHYSICS.gravity * dt;
+    bird.y += bird.vy * dt;
+    bird.angle = Math.min(Math.PI/6, Math.max(-Math.PI/10, bird.vy / 1000));
+    if (bird.y <= 0 || bird.y + bird.h >= canvas.height) triggerGameOver();
+    columns.forEach(col => {
+        col.x -= PHYSICS.pipeSpeed * dt;
+        if (bird.x + 25 < col.x + col.width && bird.x + bird.w - 25 > col.x) {
+            if (bird.y + 15 < col.topH || bird.y + bird.h - 15 > col.bottomY) {
+                triggerGameOver();
+            }
+            if (col.type === OBSTACLE_TYPES.CANDLE) {
+                const nearTop = Math.abs(bird.y - col.topH) < 60;
+                const nearBot = Math.abs((bird.y + bird.h) - col.bottomY) < 60;
+                if ((nearTop || nearBot) && !col.interacted) {
+                    col.isLit = !col.isLit;
+                    if (!col.isLit) spawnSmoke(col.x + 40, bird.y + 35);
+                    col.interacted = true;
+                }
+            }
+        } else { col.interacted = false; }
+        if (!col.passed && bird.x > col.x + col.width) {
+            game.score++; col.passed = true;
+            document.getElementById('ui-score').innerText = game.score;
+        }
+    });
+    game.smoke.forEach((p, i) => {
+        p.y += p.vy; p.opacity -= 0.015; p.size += 0.2;
+        if(p.opacity <= 0) game.smoke.splice(i, 1);
+    });
+    game.particles.forEach((p, i) => {
+        p.x += p.vx; p.y += p.vy; p.life -= 0.02;
+        if(p.life <= 0) game.particles.splice(i, 1);
+    });
+    if (columns.length > 0 && columns[0].x < -100) columns.shift();
+    if (frameCount % 100 === 0) {
+        const gap = 200; 
+        const topH = Math.random() * (canvas.height - gap - 200) + 100;
+        const type = Math.floor(Math.random() * 4);
+        columns.push({ x: canvas.width, topH, bottomY: topH+gap, width: 80, passed: false, type, isLit: true });
+    }
+    frameCount++;
+}
+
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    drawPaperBackground();
+    columns.forEach(col => {
+        drawObstacleVaried(col.x, 0, col.topH, true, col);
+        drawObstacleVaried(col.x, col.bottomY, canvas.height-col.bottomY, false, col);
+    });
+    game.smoke.forEach(p => {
+        ctx.fillStyle = `rgba(160, 160, 160, ${p.opacity})`;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI*2); ctx.fill();
+    });
+    game.particles.forEach(p => {
+        ctx.fillStyle = `rgba(139, 69, 19, ${p.life})`;
+        ctx.font = '14px "Press Start 2P"'; ctx.fillText(p.char, p.x, p.y);
+    });
+    drawCervantesDetailed(ctx);
+}
+
+function triggerGameOver() {
+    if(game.over) return;
+    game.over = true;
+
+    // GUARDAR EN EL RANKING
+    const authorName = localStorage.getItem('last_author') || "Anónimo";
+    let scores = JSON.parse(localStorage.getItem('cervantes_scores')) || [];
+    scores.push({ name: authorName, score: game.score });
+    localStorage.setItem('cervantes_scores', JSON.stringify(scores));
+
+    if (game.score > game.highScore) {
+        game.highScore = game.score;
+        localStorage.setItem('btp_high_score', game.highScore);
+        document.getElementById('record-val').innerText = game.highScore;
+    }
+    document.getElementById('final-score').innerText = `AUTOR: ${authorName.toUpperCase()}\nPÁGINAS: ${game.score}`;
+    document.getElementById('death-menu').classList.remove('hidden');
+}
+
+function handleAction(e) {
+    if(e && e.type === 'touchstart') e.preventDefault();
+    if (game.over) {
+        document.getElementById('death-menu').classList.add('hidden');
+        resetGame(); return;
+    }
+    if (!game.active) {
+        game.active = true;
+        document.getElementById('start-menu').classList.add('hidden');
+        resetGame(); return;
+    }
+    bird.vy = PHYSICS.jump;
+    spawnParticles(bird.x, bird.y);
+}
+
+window.addEventListener('mousedown', (e) => { if(e.button === 0) handleAction(e); });
+window.addEventListener('touchstart', handleAction, {passive: false});
+
+let lastTime = performance.now();
+function loop(now) {
+    const dt = (now - lastTime) / 1000; lastTime = now;
+    update(dt > 0.1 ? 0.1 : dt); draw();
+    requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

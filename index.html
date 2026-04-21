@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BTP-CM: Cervantes Portal</title>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=MedievalSharp&display=swap" rel="stylesheet">
+    <style>
+        :root { --gold: #ffd700; --paper: #f4ecd8; --leather: #3d1f08; }
+        body { margin: 0; background: #1a0f06; display: flex; justify-content: center; align-items: center; height: 100vh; font-family: 'MedievalSharp', serif; color: var(--leather); overflow: hidden; }
+        #main-wrapper { width: 400px; height: 620px; background: var(--paper); border: 8px solid var(--leather); box-shadow: 0 0 50px rgba(0,0,0,0.8); position: relative; display: flex; flex-direction: column; align-items: center; padding: 30px 20px; }
+        .title { font-family: 'Press Start 2P', cursive; font-size: 14px; text-align: center; margin: 20px 0; color: #4a2508; line-height: 1.6; }
+        .login-box { width: 100%; display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; }
+        input { padding: 12px; border: 2px solid var(--leather); background: rgba(255,255,255,0.6); font-family: 'MedievalSharp'; font-size: 18px; text-align: center; }
+        button { background: var(--leather); color: var(--gold); padding: 15px; border: none; font-family: 'Press Start 2P'; font-size: 10px; cursor: pointer; transition: 0.3s; }
+        button:hover { background: #5d2e0c; transform: scale(1.02); }
+        .ranking-container { width: 100%; background: rgba(0,0,0,0.05); padding: 15px; border-radius: 5px; border: 1px dashed var(--leather); }
+        .ranking-table { width: 100%; border-collapse: collapse; font-size: 16px; }
+        .ranking-table th { font-family: 'Press Start 2P'; font-size: 7px; border-bottom: 2px solid var(--leather); padding-bottom: 8px; }
+        .ranking-table td { padding: 8px 5px; text-align: center; border-bottom: 1px solid rgba(0,0,0,0.05); }
+        .top-1 { color: #b8860b; font-weight: bold; background: rgba(255, 215, 0, 0.1); }
+        #loading { position: absolute; top:0; left:0; width:100%; height:100%; background:var(--leather); display:none; flex-direction:column; justify-content:center; align-items:center; color:var(--gold); z-index:10; }
+        .ink { width: 15px; height: 15px; background: var(--gold); border-radius: 50%; animation: drip 0.8s infinite; }
+        @keyframes drip { 0% { transform: translateY(-20px); opacity:0; } 100% { transform: translateY(20px); opacity:1; } }
+    </style>
+</head>
+<body>
+    <div id="main-wrapper">
+        <div class="title">11mo BTP-CM<br><span style="font-size: 10px; color: #8b4513;">REGISTRO DE AUTORES</span></div>
+        
+        <div class="login-box">
+            <input type="text" id="username" placeholder="Tu nombre aquí..." maxlength="12">
+            <button onclick="startGame()">EMPEZAR AVENTURA</button>
+        </div>
+
+        <div class="ranking-container">
+            <p style="text-align: center; font-family: 'Press Start 2P'; font-size: 8px; margin-bottom: 10px;">TOP 5 ESCRITORES</p>
+            <table class="ranking-table">
+                <thead>
+                    <tr><th>POS</th><th>AUTOR</th><th>PUNTOS</th></tr>
+                </thead>
+                <tbody id="ranking-body"></tbody>
+            </table>
+        </div>
+
+        <div id="loading"><div class="ink"></div><p style="font-family:'Press Start 2P'; font-size:8px; margin-top:15px;">PREPARANDO PERGAMINO...</p></div>
+    </div>
+
+    <script>
+        function loadRanking() {
+            const ranking = JSON.parse(localStorage.getItem('cervantes_scores')) || [];
+            const body = document.getElementById('ranking-body');
+            body.innerHTML = "";
+            
+            // Ordenar de mayor a menor y tomar los primeros 5
+            ranking.sort((a, b) => b.score - a.score).slice(0, 5).forEach((item, index) => {
+                const row = `<tr class="${index === 0 ? 'top-1' : ''}">
+                    <td>#${index + 1}</td>
+                    <td>${item.name.toUpperCase()}</td>
+                    <td>${item.score}</td>
+                </tr>`;
+                body.innerHTML += row;
+            });
+            
+            if(ranking.length === 0) {
+                body.innerHTML = "<tr><td colspan='3' style='font-size:12px; padding:20px;'>No hay registros aún. ¡Sé el primero!</td></tr>";
+            }
+        }
+
+        function startGame() {
+            const name = document.getElementById('username').value.trim();
+            if (!name) { alert("¡Escribe tu nombre, hidalgo!"); return; }
+            localStorage.setItem('last_author', name);
+            document.getElementById('loading').style.display = 'flex';
+            setTimeout(() => { window.location.href = "juego.html"; }, 1500);
+        }
+
+        window.onload = loadRanking;
+    </script>
+</body>
+</html>
